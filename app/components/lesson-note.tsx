@@ -7,23 +7,25 @@ import { Textarea } from "~/components/ui/textarea";
 import { cn, formatRelativeTime } from "~/lib/utils";
 import { MAX_NOTE_LENGTH } from "~/lib/notes";
 import { noteDraft } from "~/modules/lesson-notes";
-import type { NoteDraft, NoteDraftStatus } from "~/modules/lesson-notes";
+import type {
+  NoteDraft,
+  NoteDraftStatus,
+  SavedNote,
+} from "~/modules/lesson-notes";
 
 // Laid out like CommentThread's card, so the two read as one set of tools
 // for the lesson rather than two unrelated widgets.
-export function LessonNote({
-  note,
-}: {
-  note: { body: string; updatedAt: string } | null;
-}) {
+export function LessonNote({ note }: { note: SavedNote | null }) {
   const fetcher = useFetcher<{ ok: boolean; error?: string }>();
   const [body, setBody] = useState(note?.body ?? "");
+  const [sentDraft, setSentDraft] = useState(body);
+  const message = fetcher.data?.error;
   const draft = noteDraft({
     draft: body,
     saved: note,
     limit: MAX_NOTE_LENGTH,
     isSaving: fetcher.state !== "idle",
-    error: fetcher.data?.error,
+    error: message === undefined ? undefined : { message, sentDraft },
   });
 
   return (
@@ -34,7 +36,11 @@ export function LessonNote({
           <h2 className="text-xl font-semibold">Your notes</h2>
         </div>
 
-        <fetcher.Form method="post" className="space-y-2">
+        <fetcher.Form
+          method="post"
+          className="space-y-2"
+          onSubmit={() => setSentDraft(body)}
+        >
           <input type="hidden" name="intent" value="save-note" />
           <Textarea
             name="body"
@@ -57,7 +63,7 @@ export function LessonNote({
 }
 
 function NoteFooter({ draft }: { draft: NoteDraft }) {
-  const { length, tooLong, canSave, status } = draft;
+  const { length, limit, tooLong, canSave, status } = draft;
   return (
     <div className="flex items-center gap-3">
       <Button type="submit" size="sm" disabled={!canSave}>
@@ -70,7 +76,7 @@ function NoteFooter({ draft }: { draft: NoteDraft }) {
           tooLong ? "text-destructive" : "text-muted-foreground"
         )}
       >
-        {length} / {MAX_NOTE_LENGTH}
+        {length} / {limit}
       </span>
     </div>
   );

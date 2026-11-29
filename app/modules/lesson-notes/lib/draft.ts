@@ -5,8 +5,12 @@ export type NoteDraftInput = {
   saved: SavedNote | null;
   limit: number;
   isSaving: boolean;
-  error: string | undefined;
+  // The server's error for a save, with the text that save sent. Editing the
+  // text makes the error out of date, so it shows only while the text matches.
+  error: SaveError | undefined;
 };
+
+export type SaveError = { message: string; sentDraft: string };
 
 export type NoteDraftStatus =
   | { kind: "saving" }
@@ -17,6 +21,7 @@ export type NoteDraftStatus =
 
 export type NoteDraft = {
   length: number;
+  limit: number;
   tooLong: boolean;
   canSave: boolean;
   status: NoteDraftStatus;
@@ -24,35 +29,40 @@ export type NoteDraft = {
 
 export function describeDraft(input: NoteDraftInput): NoteDraft {
   const { draft, saved, limit, isSaving, error } = input;
-  // The server trims before it stores, so compare what it would store.
+  // The server trims before it stores and judges the limit on that, so count
+  // and compare what it would store.
   const trimmed = draft.trim();
   const tooLong = trimmed.length > limit;
   const changed = trimmed !== saved?.body;
   const canSave = !isSaving && !tooLong && trimmed.length > 0 && changed;
 
   return {
-    length: draft.length,
+    length: trimmed.length,
+    limit,
     tooLong,
     canSave,
-    status: statusOf({ isSaving, error, changed, trimmed, saved }),
+    status: statusOf({ isSaving, draft, error, changed, trimmed, saved }),
   };
 }
 
 function statusOf({
   isSaving,
+  draft,
   error,
   changed,
   trimmed,
   saved,
 }: {
   isSaving: boolean;
-  error: string | undefined;
+  draft: string;
+  error: SaveError | undefined;
   changed: boolean;
   trimmed: string;
   saved: SavedNote | null;
 }): NoteDraftStatus {
   if (isSaving) return { kind: "saving" };
-  if (error) return { kind: "error", message: error };
+  if (error && error.sentDraft === draft)
+    return { kind: "error", message: error.message };
   if (changed && trimmed.length > 0) return { kind: "unsaved" };
   if (saved && !changed) return { kind: "saved", updatedAt: saved.updatedAt };
   return { kind: "empty" };

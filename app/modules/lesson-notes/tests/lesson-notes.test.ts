@@ -22,6 +22,7 @@ describe("noteDraft", () => {
   it("has nothing to save before the Student writes anything", () => {
     expect(draft({})).toEqual({
       length: 0,
+      limit: 20,
       tooLong: false,
       canSave: false,
       status: { kind: "empty" },
@@ -80,8 +81,11 @@ describe("noteDraft", () => {
     expect(result.canSave).toBe(true);
   });
 
-  it("counts the characters as typed, whitespace included", () => {
-    expect(draft({ draft: " ab " }).length).toBe(4);
+  it("counts what the server will store, so the count agrees with the limit", () => {
+    const result = draft({ draft: ` ${"x".repeat(20)}  ` });
+    expect(result.length).toBe(20);
+    expect(result.tooLong).toBe(false);
+    expect(result.canSave).toBe(true);
   });
 
   it("does not save twice while a save is in flight", () => {
@@ -91,13 +95,21 @@ describe("noteDraft", () => {
   });
 
   it("shows the server's error over everything but saving", () => {
-    const error = "Your note is too long.";
+    const message = "Your note is too long.";
+    const error = { message, sentDraft: "Hello" };
     expect(draft({ draft: "Hello", error }).status).toEqual({
       kind: "error",
-      message: error,
+      message,
     });
     expect(draft({ draft: "Hello", error, isSaving: true }).status).toEqual({
       kind: "saving",
+    });
+  });
+
+  it("drops the server's error once the Student edits the text it was for", () => {
+    const error = { message: "Your note is too long.", sentDraft: "Hello" };
+    expect(draft({ draft: "Hello!", error }).status).toEqual({
+      kind: "unsaved",
     });
   });
 });
